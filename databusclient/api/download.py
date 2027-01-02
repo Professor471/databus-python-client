@@ -12,6 +12,7 @@ from urllib.parse import urlparse
 import requests
 from SPARQLWrapper import JSON, SPARQLWrapper
 from tqdm import tqdm
+from urllib3.exceptions import ProtocolError, ReadTimeoutError
 from datetime import datetime, timezone
 
 from databusclient.version import __version__
@@ -367,8 +368,12 @@ def format_download_connection_error(error: requests.exceptions.ConnectionError 
     request_url = getattr(request, "url", "")
     host = urlparse(request_url).hostname or "the remote server"
 
-    if isinstance(error, requests.exceptions.ReadTimeout):
+    inner = error.args[0] if error.args else None
+    if isinstance(error, requests.exceptions.ReadTimeout) or isinstance(inner, ReadTimeoutError):
         return f"{host} did not respond in time. The request may still have been processed."
+
+    if isinstance(inner, ProtocolError):
+        return f"Lost the connection to {host}. The request may still have been processed."
 
     if isinstance(error, requests.exceptions.Timeout):
         return f"Could not connect to {host}: the request timed out."

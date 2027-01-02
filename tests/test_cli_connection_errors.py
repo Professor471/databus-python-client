@@ -1,5 +1,6 @@
 import requests
 from click.testing import CliRunner
+from urllib3.exceptions import ProtocolError, ReadTimeoutError
 
 from databusclient.cli import app
 
@@ -245,5 +246,55 @@ def test_delete_reports_read_timeout_without_traceback(monkeypatch):
     assert result.exit_code == 1
     assert (
         "Error: data.dbpedia.org did not respond in time. The request may still have been processed."
+    ) in result.output
+    assert "Traceback" not in result.output
+
+
+def test_delete_reports_body_read_timeout_without_traceback(monkeypatch):
+    def timeout(**_kwargs):
+        inner = ReadTimeoutError(None, None, "Read timed out")
+        raise requests.exceptions.ConnectionError(inner)
+
+    monkeypatch.setattr("databusclient.cli.api_delete", timeout)
+
+    result = CliRunner().invoke(
+        app,
+        [
+            "delete",
+            "--force",
+            "--databus-key",
+            "k",
+            "https://databus.dbpedia.org/u/g/a/1.0",
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert (
+        "Error: the remote server did not respond in time. The request may still have been processed."
+    ) in result.output
+    assert "Traceback" not in result.output
+
+
+def test_delete_reports_dropped_connection_without_traceback(monkeypatch):
+    def timeout(**_kwargs):
+        inner = ProtocolError("Connection aborted.")
+        raise requests.exceptions.ConnectionError(inner)
+
+    monkeypatch.setattr("databusclient.cli.api_delete", timeout)
+
+    result = CliRunner().invoke(
+        app,
+        [
+            "delete",
+            "--force",
+            "--databus-key",
+            "k",
+            "https://databus.dbpedia.org/u/g/a/1.0",
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert (
+        "Error: Lost the connection to the remote server. The request may still have been processed."
     ) in result.output
     assert "Traceback" not in result.output
